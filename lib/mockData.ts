@@ -1,6 +1,6 @@
 // Mock Data Configuration
 // Set USE_MOCK_DATA to true to test UI without backend
-export const USE_MOCK_DATA = true
+export const USE_MOCK_DATA = false
 
 // Mock User Data
 export const mockUser = {

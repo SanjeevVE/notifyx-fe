@@ -1,13 +1,21 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useUIStore } from '@/lib/store';
+import { analyticsApi } from '@/lib/api';
 
 interface NavItem {
   name: string;
   href: string;
   icon: React.ReactNode;
+}
+
+interface UsageStats {
+  emailsSent: number;
+  emailsLimit: number;
+  percentage: number;
 }
 
 const navigation: NavItem[] = [
@@ -30,6 +38,15 @@ const navigation: NavItem[] = [
     ),
   },
   {
+    name: 'Templates',
+    href: '/dashboard/templates',
+    icon: (
+      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+      </svg>
+    ),
+  },
+  {
     name: 'Contacts',
     href: '/dashboard/contacts',
     icon: (
@@ -48,6 +65,15 @@ const navigation: NavItem[] = [
     ),
   },
   {
+    name: 'Email Logs',
+    href: '/dashboard/logs',
+    icon: (
+      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+      </svg>
+    ),
+  },
+  {
     name: 'Settings',
     href: '/dashboard/settings',
     icon: (
@@ -61,58 +87,175 @@ const navigation: NavItem[] = [
 
 export const Sidebar: React.FC = () => {
   const pathname = usePathname();
+  const { sidebarOpen, setSidebarOpen } = useUIStore();
+  const [usageStats, setUsageStats] = useState<UsageStats>({
+    emailsSent: 0,
+    emailsLimit: 10000,
+    percentage: 0,
+  });
+  const [loading, setLoading] = useState(true);
+
+  // Fetch live usage stats
+  useEffect(() => {
+    const fetchStats = async () => {
+      try {
+        const response = await analyticsApi.getOverview(30);
+        const totalSent = response?.emails?.total_sent || response?.total_emails_sent || 0;
+        const limit = 10000; // This could come from settings/organization data
+        setUsageStats({
+          emailsSent: totalSent,
+          emailsLimit: limit,
+          percentage: Math.min((totalSent / limit) * 100, 100),
+        });
+      } catch (error) {
+        console.error('Failed to fetch usage stats:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchStats();
+    // Refresh stats every 60 seconds
+    const interval = setInterval(fetchStats, 60000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Close sidebar on route change (mobile)
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [pathname, setSidebarOpen]);
+
+  // Close sidebar on escape key
+  useEffect(() => {
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSidebarOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [setSidebarOpen]);
+
+  const formatNumber = (num: number) => {
+    return num.toLocaleString();
+  };
 
   return (
-    <div className="flex flex-col w-64 bg-white border-r border-gray-200 h-screen">
-      {/* Logo */}
-      <div className="flex items-center h-16 px-6 border-b border-gray-200">
-        <div className="flex items-center">
-          <div className="flex items-center justify-center w-8 h-8 bg-primary-600 rounded-lg">
-            <svg className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
-              <path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z" />
-              <path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z" />
+    <>
+      {/* Mobile overlay */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-gray-900/50 backdrop-blur-sm lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Sidebar */}
+      <aside
+        className={`
+          fixed inset-y-0 left-0 z-50 flex flex-col w-72 bg-white border-r border-gray-200
+          transform transition-transform duration-300 ease-in-out
+          lg:translate-x-0 lg:static lg:z-auto
+          ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
+        `}
+      >
+        {/* Logo */}
+        <div className="flex items-center justify-between h-16 px-6 border-b border-gray-200 flex-shrink-0">
+          <Link href="/dashboard" className="flex items-center">
+            <div className="flex items-center justify-center w-9 h-9 bg-gradient-to-br from-primary-500 to-primary-700 rounded-xl shadow-md">
+              <svg className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z" />
+                <path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z" />
+              </svg>
+            </div>
+            <span className="ml-3 text-lg font-bold text-gray-900">NotifyX</span>
+          </Link>
+
+          {/* Close button (mobile only) */}
+          <button
+            onClick={() => setSidebarOpen(false)}
+            className="p-2 -mr-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg lg:hidden"
+            aria-label="Close sidebar"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
-          </div>
-          <span className="ml-3 text-lg font-semibold text-gray-900">EmailPro</span>
+          </button>
         </div>
-      </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        {navigation.map((item) => {
-          const isActive = pathname === item.href || pathname?.startsWith(item.href + '/');
-          return (
-            <Link
-              key={item.name}
-              href={item.href}
-              className={`flex items-center px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                isActive
-                  ? 'bg-primary-50 text-primary-700'
-                  : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-              }`}
-            >
-              <span className={isActive ? 'text-primary-600' : 'text-gray-400'}>
-                {item.icon}
-              </span>
-              <span className="ml-3">{item.name}</span>
-            </Link>
-          );
-        })}
-      </nav>
-
-      {/* User Section */}
-      <div className="px-3 py-4 border-t border-gray-200">
-        <div className="text-xs text-gray-500 px-3 mb-2">Mock Data Mode</div>
-        <div className="flex items-center px-3 py-2 bg-success-50 rounded-md">
-          <div className="flex-shrink-0">
-            <div className="w-2 h-2 bg-success-500 rounded-full animate-pulse" />
+        {/* Navigation */}
+        <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto">
+          <div className="mb-4">
+            <p className="px-3 text-xs font-semibold text-gray-400 uppercase tracking-wider">Main Menu</p>
           </div>
-          <div className="ml-3">
-            <p className="text-xs font-medium text-success-900">Active</p>
-            <p className="text-xs text-success-700">Testing mode enabled</p>
+          {navigation.map((item) => {
+            const isActive = pathname === item.href || pathname?.startsWith(item.href + '/');
+            return (
+              <Link
+                key={item.name}
+                href={item.href}
+                className={`
+                  flex items-center px-3 py-2.5 text-sm font-medium rounded-lg transition-all duration-200
+                  ${isActive
+                    ? 'bg-primary-50 text-primary-700 shadow-sm'
+                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                  }
+                `}
+              >
+                <span className={`flex-shrink-0 ${isActive ? 'text-primary-600' : 'text-gray-400'}`}>
+                  {item.icon}
+                </span>
+                <span className="ml-3">{item.name}</span>
+                {isActive && (
+                  <span className="ml-auto w-1.5 h-1.5 bg-primary-600 rounded-full" />
+                )}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Bottom Section - Live Stats */}
+        <div className="px-4 py-4 border-t border-gray-200 flex-shrink-0">
+          {/* Usage Stats - Live Data */}
+          <div className="p-4 bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl mb-4">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-semibold text-gray-600">Monthly Usage</span>
+              {loading ? (
+                <span className="text-xs text-gray-400">Loading...</span>
+              ) : (
+                <span className="text-xs text-primary-600 font-medium">
+                  {usageStats.percentage.toFixed(0)}% used
+                </span>
+              )}
+            </div>
+            <div className="w-full bg-gray-200 rounded-full h-2 mb-2">
+              <div
+                className={`h-2 rounded-full transition-all duration-500 ${
+                  usageStats.percentage >= 90 ? 'bg-danger-500' :
+                  usageStats.percentage >= 70 ? 'bg-warning-500' : 'bg-primary-600'
+                }`}
+                style={{ width: `${usageStats.percentage}%` }}
+              />
+            </div>
+            <p className="text-xs text-gray-500">
+              {formatNumber(usageStats.emailsSent)} / {formatNumber(usageStats.emailsLimit)} emails sent
+            </p>
+          </div>
+
+          {/* Status indicator */}
+          <div className="flex items-center px-3 py-2.5 bg-success-50 rounded-lg">
+            <div className="relative flex-shrink-0">
+              <div className="w-2.5 h-2.5 bg-success-500 rounded-full" />
+              <div className="absolute inset-0 w-2.5 h-2.5 bg-success-500 rounded-full animate-ping opacity-75" />
+            </div>
+            <div className="ml-3">
+              <p className="text-xs font-semibold text-success-900">System Online</p>
+              <p className="text-xs text-success-700">All services operational</p>
+            </div>
           </div>
         </div>
-      </div>
-    </div>
+      </aside>
+    </>
   );
 };

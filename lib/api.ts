@@ -156,6 +156,43 @@ export const emailApi = {
     const response = await api.get(`/emails/verify-status/${email}`);
     return response.data;
   },
+
+  // Email Logs
+  getLogs: async (params: {
+    page?: number;
+    page_size?: number;
+    campaign_id?: number;
+    contact_id?: number;
+    status?: string;
+    search?: string;
+    days?: number;
+  } = {}) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        items: [],
+        total: 0,
+        page: params.page || 1,
+        page_size: params.page_size || 50,
+        total_pages: 0,
+        total_sent: 0,
+        total_delivered: 0,
+        total_opened: 0,
+        total_clicked: 0,
+        total_bounced: 0,
+        total_failed: 0,
+      });
+    }
+    const response = await api.get('/emails/logs', { params });
+    return response.data;
+  },
+
+  getLogEvents: async (messageId: number) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse([]);
+    }
+    const response = await api.get(`/emails/logs/${messageId}/events`);
+    return response.data;
+  },
 };
 
 // Campaign API
@@ -189,14 +226,14 @@ export const campaignApi = {
     return response.data;
   },
 
-  getAll: async (skip = 0, limit = 100) => {
+  getAll: async (page = 1, pageSize = 100) => {
     if (USE_MOCK_DATA) {
-      const start = skip;
-      const end = skip + limit;
-      return mockApiResponse(mockCampaigns.slice(start, end));
+      const start = (page - 1) * pageSize;
+      const end = start + pageSize;
+      return mockApiResponse({ items: mockCampaigns.slice(start, end), total: mockCampaigns.length });
     }
     const response = await api.get('/campaigns/', {
-      params: { skip, limit },
+      params: { page, page_size: pageSize },
     });
     return response.data;
   },
@@ -240,7 +277,7 @@ export const campaignApi = {
 
 // Contacts API
 export const contactsApi = {
-  getAll: async (skip = 0, limit = 100, search?: string, status?: string) => {
+  getAll: async (page = 1, pageSize = 100, search?: string, status?: string) => {
     if (USE_MOCK_DATA) {
       let filtered = [...mockContacts];
 
@@ -256,15 +293,15 @@ export const contactsApi = {
         filtered = filtered.filter(c => c.status === status);
       }
 
-      const start = skip;
-      const end = skip + limit;
+      const start = (page - 1) * pageSize;
+      const end = start + pageSize;
       return mockApiResponse({
-        contacts: filtered.slice(start, end),
+        items: filtered.slice(start, end),
         total: filtered.length,
       });
     }
     const response = await api.get('/contacts/', {
-      params: { skip, limit, search, status },
+      params: { page, page_size: pageSize, search, status },
     });
     return response.data;
   },
@@ -330,6 +367,73 @@ export const contactsApi = {
     return response.data;
   },
 
+  createList: async (data: { name: string; description?: string }) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        id: Date.now(),
+        ...data,
+        contact_count: 0,
+        is_active: true,
+        created_at: new Date().toISOString(),
+      });
+    }
+    const response = await api.post('/contacts/lists', data);
+    return response.data;
+  },
+
+  updateList: async (listId: number, data: { name?: string; description?: string }) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({ id: listId, ...data });
+    }
+    const response = await api.patch(`/contacts/lists/${listId}`, data);
+    return response.data;
+  },
+
+  deleteList: async (listId: number) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({ success: true });
+    }
+    const response = await api.delete(`/contacts/lists/${listId}`);
+    return response.data;
+  },
+
+  addContactsToList: async (listId: number, contactIds: number[]) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({ added: contactIds.length });
+    }
+    const response = await api.post(`/contacts/lists/${listId}/contacts`, { contact_ids: contactIds });
+    return response.data;
+  },
+
+  removeContactFromList: async (listId: number, contactId: number) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({ success: true });
+    }
+    const response = await api.delete(`/contacts/lists/${listId}/contacts/${contactId}`);
+    return response.data;
+  },
+
+  getContactLists: async (contactId: number) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse([]);
+    }
+    const response = await api.get(`/contacts/${contactId}/lists`);
+    return response.data;
+  },
+
+  getListContacts: async (listId: number) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse([]);
+    }
+    const response = await api.get(`/contacts/lists/${listId}/contacts`);
+    return response.data;
+  },
+
+  downloadSampleCsv: () => {
+    const url = `${API_URL}/api/v1/contacts/sample-csv`;
+    window.open(url, '_blank');
+  },
+
   importContacts: async (file: File, listId?: number) => {
     if (USE_MOCK_DATA) {
       return mockApiResponse({
@@ -354,47 +458,246 @@ export const contactsApi = {
 
 // Analytics API
 export const analyticsApi = {
-  getOverview: async () => {
+  getOverview: async (days = 30) => {
     if (USE_MOCK_DATA) {
       return mockApiResponse(mockAnalytics.overview);
     }
-    const response = await api.get('/analytics/overview');
-    return response.data;
-  },
-
-  getRecentPerformance: async () => {
-    if (USE_MOCK_DATA) {
-      return mockApiResponse(mockAnalytics.recent_performance);
-    }
-    const response = await api.get('/analytics/recent-performance');
-    return response.data;
-  },
-
-  getCampaignsByStatus: async () => {
-    if (USE_MOCK_DATA) {
-      return mockApiResponse(mockAnalytics.campaigns_by_status);
-    }
-    const response = await api.get('/analytics/campaigns-by-status');
-    return response.data;
-  },
-
-  getTopCampaigns: async (limit = 10) => {
-    if (USE_MOCK_DATA) {
-      return mockApiResponse(mockAnalytics.top_campaigns.slice(0, limit));
-    }
-    const response = await api.get('/analytics/top-campaigns', {
-      params: { limit },
-    });
-    return response.data;
-  },
-
-  getEmailActivityChart: async (days = 7) => {
-    if (USE_MOCK_DATA) {
-      return mockApiResponse(mockAnalytics.email_activity_chart.slice(-days));
-    }
-    const response = await api.get('/analytics/email-activity', {
+    const response = await api.get('/analytics/overview', {
       params: { days },
     });
+    return response.data;
+  },
+
+  getCampaignPerformance: async (limit = 10, status?: string) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({ campaigns: mockAnalytics.top_campaigns.slice(0, limit) });
+    }
+    const response = await api.get('/analytics/campaigns/performance', {
+      params: { limit, status },
+    });
+    return response.data;
+  },
+
+  getTopCampaigns: async (metric = 'open_rate', limit = 5) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({ campaigns: mockAnalytics.top_campaigns.slice(0, limit) });
+    }
+    const response = await api.get('/analytics/campaigns/top', {
+      params: { metric, limit },
+    });
+    return response.data;
+  },
+
+  getDailyActivity: async (days = 30) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({ activity: mockAnalytics.email_activity_chart.slice(-days) });
+    }
+    const response = await api.get('/analytics/activity/daily', {
+      params: { days },
+    });
+    return response.data;
+  },
+
+  getEventTimeline: async (limit = 50, eventTypes?: string) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({ events: [] });
+    }
+    const response = await api.get('/analytics/activity/events', {
+      params: { limit, event_types: eventTypes },
+    });
+    return response.data;
+  },
+
+  getContactGrowth: async (days = 30) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({ growth: [] });
+    }
+    const response = await api.get('/analytics/contacts/growth', {
+      params: { days },
+    });
+    return response.data;
+  },
+
+  getContactsBreakdown: async () => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        breakdown: { subscribed: 100, unsubscribed: 10, bounced: 5, complained: 2 },
+      });
+    }
+    const response = await api.get('/analytics/contacts/breakdown');
+    return response.data;
+  },
+};
+
+// Templates API
+export const templatesApi = {
+  getAll: async (page = 1, pageSize = 100, search?: string) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        items: [],
+        total: 0,
+      });
+    }
+    const response = await api.get('/templates/', {
+      params: { page, page_size: pageSize, search },
+    });
+    return response.data;
+  },
+
+  getById: async (id: number) => {
+    if (USE_MOCK_DATA) {
+      return mockApiError('Template not found', 404);
+    }
+    const response = await api.get(`/templates/${id}`);
+    return response.data;
+  },
+
+  create: async (data: {
+    name: string;
+    subject: string;
+    html_content: string;
+    text_content?: string;
+    category?: string;
+  }) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        id: Date.now(),
+        ...data,
+        variables: [],
+        is_active: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+    }
+    const response = await api.post('/templates/', data);
+    return response.data;
+  },
+
+  update: async (id: number, data: any) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        id,
+        ...data,
+        updated_at: new Date().toISOString(),
+      });
+    }
+    const response = await api.patch(`/templates/${id}`, data);
+    return response.data;
+  },
+
+  delete: async (id: number) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({ success: true });
+    }
+    const response = await api.delete(`/templates/${id}`);
+    return response.data;
+  },
+
+  preview: async (id: number, sampleData?: Record<string, string>) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({ html: '<p>Preview</p>', subject: 'Preview Subject' });
+    }
+    const response = await api.post(`/templates/${id}/preview`, { sample_data: sampleData });
+    return response.data;
+  },
+
+  duplicate: async (id: number, newName: string) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        id: Date.now(),
+        name: newName,
+        created_at: new Date().toISOString(),
+      });
+    }
+    const response = await api.post(`/templates/${id}/duplicate`, { new_name: newName });
+    return response.data;
+  },
+};
+
+// Campaign Execution API (extended from campaignApi)
+export const campaignExecutionApi = {
+  addRecipients: async (campaignId: number, data: {
+    contact_ids?: number[];
+    list_ids?: number[];
+    select_all?: boolean;
+    filter_status?: string;
+  }) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        added: 100,
+        skipped: 5,
+        total_recipients: 100,
+      });
+    }
+    const response = await api.post(`/campaigns/${campaignId}/recipients`, data);
+    return response.data;
+  },
+
+  getRecipients: async (campaignId: number, skip = 0, limit = 50, status?: string) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        recipients: [],
+        total: 0,
+      });
+    }
+    const response = await api.get(`/campaigns/${campaignId}/recipients`, {
+      params: { skip, limit, status },
+    });
+    return response.data;
+  },
+
+  send: async (campaignId: number, sendNow = true) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        campaign_id: campaignId,
+        status: 'sending',
+        message: 'Campaign is being sent',
+      });
+    }
+    const response = await api.post(`/campaigns/${campaignId}/send`, { send_now: sendNow });
+    return response.data;
+  },
+
+  pause: async (campaignId: number) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({ status: 'paused' });
+    }
+    const response = await api.post(`/campaigns/${campaignId}/pause`);
+    return response.data;
+  },
+
+  resume: async (campaignId: number) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({ status: 'sending' });
+    }
+    const response = await api.post(`/campaigns/${campaignId}/resume`);
+    return response.data;
+  },
+
+  cancel: async (campaignId: number) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({ status: 'cancelled' });
+    }
+    const response = await api.post(`/campaigns/${campaignId}/cancel`);
+    return response.data;
+  },
+
+  getStats: async (campaignId: number) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        sent: 100,
+        delivered: 95,
+        opened: 45,
+        clicked: 20,
+        bounced: 5,
+        rates: {
+          delivery_rate: 95,
+          open_rate: 47.4,
+          click_rate: 44.4,
+        },
+      });
+    }
+    const response = await api.get(`/campaigns/${campaignId}/stats`);
     return response.data;
   },
 };
