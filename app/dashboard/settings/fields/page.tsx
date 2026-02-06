@@ -178,7 +178,7 @@ export default function FieldsSettingsPage() {
   const customFields = fields.filter((f) => !f.is_system_field);
 
   return (
-    <DashboardLayout title="Contact Fields">
+    <DashboardLayout>
       <div className="space-y-6">
         {/* Header */}
         <div className="flex justify-between items-center">
