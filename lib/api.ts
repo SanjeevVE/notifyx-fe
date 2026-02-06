@@ -702,6 +702,219 @@ export const campaignExecutionApi = {
   },
 };
 
+// Contact Fields API
+export const contactFieldsApi = {
+  getAll: async () => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        items: [
+          { id: 1, field_key: 'email', display_name: 'Email', field_type: 'text', is_system_field: true, is_required: true, usage_count: 0, display_order: 0 },
+          { id: 2, field_key: 'full_name', display_name: 'Full Name', field_type: 'text', is_system_field: true, is_required: false, usage_count: 0, display_order: 1 },
+          { id: 3, field_key: 'company', display_name: 'Company', field_type: 'text', is_system_field: true, is_required: false, usage_count: 0, display_order: 2 },
+          { id: 4, field_key: 'phone', display_name: 'Phone', field_type: 'text', is_system_field: true, is_required: false, usage_count: 0, display_order: 3 },
+        ],
+        total: 4,
+      });
+    }
+    const response = await api.get('/contacts/fields');
+    return response.data;
+  },
+
+  getById: async (id: number) => {
+    if (USE_MOCK_DATA) {
+      return mockApiError('Field not found', 404);
+    }
+    const response = await api.get(`/contacts/fields/${id}`);
+    return response.data;
+  },
+
+  create: async (data: {
+    display_name: string;
+    field_key?: string;
+    field_type?: string;
+    description?: string;
+    is_required?: boolean;
+    is_unique?: boolean;
+    default_value?: string;
+    options?: Array<{ value: string; label: string }>;
+  }) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        id: Date.now(),
+        ...data,
+        field_key: data.field_key || data.display_name.toLowerCase().replace(/\s+/g, '_'),
+        field_type: data.field_type || 'text',
+        is_system_field: false,
+        is_required: data.is_required || false,
+        is_unique: data.is_unique || false,
+        usage_count: 0,
+        display_order: 100,
+        created_at: new Date().toISOString(),
+      });
+    }
+    const response = await api.post('/contacts/fields', data);
+    return response.data;
+  },
+
+  update: async (id: number, data: {
+    display_name?: string;
+    description?: string;
+    is_required?: boolean;
+    default_value?: string;
+    options?: Array<{ value: string; label: string }>;
+    display_order?: number;
+  }) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        id,
+        ...data,
+        updated_at: new Date().toISOString(),
+      });
+    }
+    const response = await api.patch(`/contacts/fields/${id}`, data);
+    return response.data;
+  },
+
+  delete: async (id: number) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({ success: true });
+    }
+    const response = await api.delete(`/contacts/fields/${id}`);
+    return response.data;
+  },
+
+  reorder: async (fieldIds: number[]) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse([]);
+    }
+    const response = await api.post('/contacts/fields/reorder', { field_ids: fieldIds });
+    return response.data;
+  },
+};
+
+// Contact Import API
+export const importApi = {
+  upload: async (file: File) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        import_job_id: Date.now(),
+        file_name: file.name,
+        columns: ['Email', 'Full Name', 'Company', 'Phone', 'Job Title'],
+        preview_rows: [
+          { 'Email': 'john@example.com', 'Full Name': 'John Doe', 'Company': 'Acme Inc', 'Phone': '+1234567890', 'Job Title': 'CEO' },
+          { 'Email': 'jane@example.com', 'Full Name': 'Jane Smith', 'Company': 'Tech Corp', 'Phone': '+0987654321', 'Job Title': 'CTO' },
+        ],
+        total_rows: 100,
+        suggested_mappings: {
+          'email': 'Email',
+          'full_name': 'Full Name',
+          'company': 'Company',
+          'phone': 'Phone',
+        },
+      });
+    }
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await api.post('/contacts/import/upload', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    return response.data;
+  },
+
+  start: async (jobId: number, mappings: Array<{
+    source_column: string;
+    target_field: string;
+    create_field?: boolean;
+    field_type?: string;
+  }>, options?: {
+    skip_duplicates?: boolean;
+    update_existing?: boolean;
+    list_id?: number;
+  }) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        id: jobId,
+        status: 'processing',
+        total_rows: 100,
+        processed_rows: 0,
+        imported_count: 0,
+        updated_count: 0,
+        skipped_count: 0,
+        failed_count: 0,
+        progress_percentage: 0,
+        created_at: new Date().toISOString(),
+        started_at: new Date().toISOString(),
+      });
+    }
+    const response = await api.post(`/contacts/import/${jobId}/start`, {
+      mappings,
+      options: options || { skip_duplicates: true },
+    });
+    return response.data;
+  },
+
+  getJob: async (jobId: number) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        id: jobId,
+        status: 'completed',
+        file_name: 'contacts.xlsx',
+        total_rows: 100,
+        processed_rows: 100,
+        imported_count: 95,
+        updated_count: 0,
+        skipped_count: 3,
+        failed_count: 2,
+        progress_percentage: 100,
+        errors: [
+          { row: 5, email: 'bad@', error: 'Invalid email format' },
+          { row: 12, error: 'Missing email' },
+        ],
+        created_at: new Date(Date.now() - 60000).toISOString(),
+        started_at: new Date(Date.now() - 50000).toISOString(),
+        completed_at: new Date().toISOString(),
+      });
+    }
+    const response = await api.get(`/contacts/import/${jobId}`);
+    return response.data;
+  },
+
+  getJobs: async (page = 1, pageSize = 20) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        items: [],
+        total: 0,
+        page: 1,
+        page_size: pageSize,
+        total_pages: 0,
+      });
+    }
+    const response = await api.get('/contacts/import', {
+      params: { page, page_size: pageSize },
+    });
+    return response.data;
+  },
+
+  cancel: async (jobId: number) => {
+    if (USE_MOCK_DATA) {
+      return mockApiResponse({
+        id: jobId,
+        status: 'cancelled',
+      });
+    }
+    const response = await api.post(`/contacts/import/${jobId}/cancel`);
+    return response.data;
+  },
+
+  downloadSampleExcel: () => {
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+    const url = `${API_URL}/api/v1/contacts/import/sample-excel`;
+    window.open(url, '_blank');
+  },
+};
+
 // Settings API
 export const settingsApi = {
   getOrganization: async () => {
